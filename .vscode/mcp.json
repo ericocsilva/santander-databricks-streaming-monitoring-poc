@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "databricks": {
+      "command": "/Users/erico.silva/.ai-dev-kit/.venv/bin/python",
+      "args": ["/Users/erico.silva/.ai-dev-kit/repo/databricks-mcp-server/run_server.py"],
+      "env": {"DATABRICKS_CONFIG_PROFILE": "Demo"}
+    }
+  }
+}

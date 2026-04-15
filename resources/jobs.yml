@@ -1,0 +1,104 @@
+resources:
+  jobs:
+    santander_stream_job_a:
+      name: santander_stream_job_a
+      description: "Job A: Rate source ingest — simple Structured Streaming demo"
+      tasks:
+        - task_key: start_listener
+          notebook_task:
+            notebook_path: ../notebooks/03_streaming_listener.py
+            base_parameters:
+              catalog: ${var.catalog_name}
+              schema: ${var.schema_name}
+              checkpoint_base: ${var.checkpoint_base}
+          job_cluster_key: job_a_cluster
+
+        - task_key: run_stream
+          depends_on:
+            - task_key: start_listener
+          notebook_task:
+            notebook_path: ../notebooks/01_job_a_rate_source.py
+            base_parameters:
+              catalog: ${var.catalog_name}
+              schema: ${var.schema_name}
+              checkpoint_base: ${var.checkpoint_base}
+          job_cluster_key: job_a_cluster
+
+      job_clusters:
+        - job_cluster_key: job_a_cluster
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: Standard_DS3_v2
+            num_workers: 1
+            spark_conf:
+              spark.databricks.delta.preview.enabled: "true"
+              spark.sql.streaming.metricsEnabled: "true"
+
+      continuous:
+        pause_status: UNPAUSED
+
+    santander_stream_job_b:
+      name: santander_stream_job_b
+      description: "Job B: Transaction event simulation with customer/account aggregations"
+      tasks:
+        - task_key: start_listener
+          notebook_task:
+            notebook_path: ../notebooks/03_streaming_listener.py
+            base_parameters:
+              catalog: ${var.catalog_name}
+              schema: ${var.schema_name}
+              checkpoint_base: ${var.checkpoint_base}
+          job_cluster_key: job_b_cluster
+
+        - task_key: run_stream
+          depends_on:
+            - task_key: start_listener
+          notebook_task:
+            notebook_path: ../notebooks/02_job_b_transactions.py
+            base_parameters:
+              catalog: ${var.catalog_name}
+              schema: ${var.schema_name}
+              checkpoint_base: ${var.checkpoint_base}
+          job_cluster_key: job_b_cluster
+
+      job_clusters:
+        - job_cluster_key: job_b_cluster
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: Standard_DS3_v2
+            num_workers: 2
+            spark_conf:
+              spark.databricks.delta.preview.enabled: "true"
+              spark.sql.streaming.metricsEnabled: "true"
+
+      continuous:
+        pause_status: UNPAUSED
+
+    santander_alert_job:
+      name: santander_alert_job
+      description: "Periodic alert check — queries metrics table and fires ServiceNow incidents"
+      tasks:
+        - task_key: check_alerts
+          notebook_task:
+            notebook_path: ../notebooks/04_servicenow_alert.py
+            base_parameters:
+              catalog: ${var.catalog_name}
+              schema: ${var.schema_name}
+          job_cluster_key: alert_cluster
+
+      job_clusters:
+        - job_cluster_key: alert_cluster
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: Standard_DS3_v2
+            num_workers: 0
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*]"
+            custom_tags:
+              ResourceClass: SingleNode
+
+      schedule:
+        quartz_cron_expression: "0 */5 * * * ?"
+        timezone_id: America/Sao_Paulo
+        pause_status: PAUSED   # Enable after configuring real ServiceNow credentials

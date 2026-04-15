@@ -1,0 +1,32 @@
+bundle:
+  name: santander-streaming-monitoring-poc
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog_name:
+    description: Unity Catalog catalog for the PoC
+    default: santander_poc
+  schema_name:
+    description: Schema within the catalog
+    default: streaming_monitoring
+  checkpoint_base:
+    description: Volume path for streaming checkpoints
+    default: /Volumes/${var.catalog_name}/${var.schema_name}/checkpoints
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: https://adb-7405619221628673.13.azuredatabricks.net
+      profile: Demo
+
+  prod:
+    mode: production
+    workspace:
+      host: https://adb-7405619221628673.13.azuredatabricks.net
+      profile: Demo
+    variables:
+      catalog_name: santander_poc_prod

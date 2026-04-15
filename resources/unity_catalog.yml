@@ -1,0 +1,18 @@
+resources:
+  schemas:
+    santander_schema:
+      catalog_name: ${var.catalog_name}
+      name: ${var.schema_name}
+      comment: "Santander streaming monitoring PoC — tables, views, and volumes"
+
+  volumes:
+    santander_checkpoints_volume:
+      catalog_name: ${var.catalog_name}
+      schema_name: ${var.schema_name}
+      name: checkpoints
+      volume_type: MANAGED
+      comment: "Streaming checkpoint locations for Job A and Job B"
+
+# Note: Tables are created by the notebooks on first run via writeStream.toTable()
+# and the 00_setup notebook. DAB does not need to pre-declare Delta tables — UC
+# registers them automatically when the streaming query writes for the first time.

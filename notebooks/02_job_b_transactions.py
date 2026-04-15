@@ -1,0 +1,164 @@
+# Databricks notebook source
+# MAGIC %md
+# MAGIC # Job B — Transaction Event Simulation
+# MAGIC Structured Streaming pipeline that simulates a realistic banking transaction feed.
+# MAGIC Uses `rate` source to generate mock events, enriched with customer/account fields,
+# MAGIC then writes both raw events and windowed customer aggregations to Delta (UC).
+# MAGIC
+# MAGIC **queryNames:**
+# MAGIC - `santander_job_b_raw_transactions`
+# MAGIC - `santander_job_b_customer_agg`
+
+# COMMAND ----------
+
+# DBTITLE 1,Parameters
+dbutils.widgets.text("catalog",         "santander_poc",                                             "Catalog")
+dbutils.widgets.text("schema",          "streaming_monitoring",                                      "Schema")
+dbutils.widgets.text("checkpoint_base", "/Volumes/santander_poc/streaming_monitoring/checkpoints",   "Checkpoint base")
+dbutils.widgets.text("rows_per_second", "50",                                                        "Rate rows/sec")
+
+catalog         = dbutils.widgets.get("catalog")
+schema          = dbutils.widgets.get("schema")
+checkpoint_base = dbutils.widgets.get("checkpoint_base")
+rows_per_second = int(dbutils.widgets.get("rows_per_second"))
+
+print(f"Target catalog.schema : {catalog}.{schema}")
+print(f"Checkpoint base       : {checkpoint_base}")
+
+# COMMAND ----------
+
+from pyspark.sql import functions as F
+
+# COMMAND ----------
+
+# DBTITLE 1,Create target tables (idempotent)
+spark.sql(f"""
+    CREATE TABLE IF NOT EXISTS `{catalog}`.`{schema}`.`santander_stream_transactions_raw` (
+        transaction_id   STRING,
+        customer_id      STRING,
+        account_id       STRING,
+        amount           DOUBLE,
+        currency         STRING,
+        transaction_type STRING,
+        status           STRING,
+        event_time       TIMESTAMP,
+        processed_at     TIMESTAMP
+    )
+    USING DELTA
+    COMMENT 'Job B: raw transaction events (mock data)'
+    TBLPROPERTIES ('delta.autoOptimize.optimizeWrite' = 'true')
+""")
+
+spark.sql(f"""
+    CREATE TABLE IF NOT EXISTS `{catalog}`.`{schema}`.`santander_stream_customer_agg` (
+        window_start  TIMESTAMP,
+        window_end    TIMESTAMP,
+        customer_id   STRING,
+        currency      STRING,
+        tx_count      BIGINT,
+        total_amount  DOUBLE,
+        avg_amount    DOUBLE,
+        failed_count  BIGINT
+    )
+    USING DELTA
+    COMMENT 'Job B: windowed customer-level aggregations (1-min window, 30-sec slide)'
+    TBLPROPERTIES ('delta.autoOptimize.optimizeWrite' = 'true')
+""")
+
+# COMMAND ----------
+
+# DBTITLE 1,Read rate source and simulate transaction fields
+raw_rate = (
+    spark.readStream
+    .format("rate")
+    .option("rowsPerSecond", rows_per_second)
+    .load()
+)
+
+# Derive realistic transaction columns from the monotonic `value` counter.
+# In a real pipeline, this would be a Kafka/EventHub source with Avro/JSON payloads.
+transactions = (
+    raw_rate
+    .withColumn("transaction_id",   F.concat(F.lit("TXN-"), F.col("value").cast("string")))
+    .withColumn("customer_id",      F.concat(F.lit("CUST-"), (F.col("value") % 100).cast("string")))
+    .withColumn("account_id",       F.concat(F.lit("ACC-"),  (F.col("value") % 500).cast("string")))
+    .withColumn("amount",           (F.rand() * 10000).cast("double"))
+    .withColumn("currency",
+        F.when(F.col("value") % 3 == 0, "USD")
+         .when(F.col("value") % 3 == 1, "BRL")
+         .otherwise("EUR"))
+    .withColumn("transaction_type",
+        F.when(F.col("value") % 4 == 0, "DEBIT")
+         .when(F.col("value") % 4 == 1, "CREDIT")
+         .when(F.col("value") % 4 == 2, "TRANSFER")
+         .otherwise("PAYMENT"))
+    # 10% failure rate to make alerts interesting during demo
+    .withColumn("status",
+        F.when(F.col("value") % 10 == 0, "FAILED").otherwise("SUCCESS"))
+    .withColumn("event_time",   F.col("timestamp"))
+    .withColumn("processed_at", F.current_timestamp())
+    .select(
+        "transaction_id", "customer_id", "account_id",
+        "amount", "currency", "transaction_type", "status",
+        "event_time", "processed_at"
+    )
+)
+
+# COMMAND ----------
+
+# DBTITLE 1,Stream 1 — raw transaction events
+raw_query = (
+    transactions
+    .writeStream
+    .queryName("santander_job_b_raw_transactions")
+    .format("delta")
+    .outputMode("append")
+    .option("checkpointLocation", f"{checkpoint_base}/job_b_raw")
+    .trigger(processingTime="5 seconds")
+    .toTable(f"`{catalog}`.`{schema}`.`santander_stream_transactions_raw`")
+)
+
+print(f"Raw stream started: {raw_query.name}")
+
+# COMMAND ----------
+
+# DBTITLE 1,Stream 2 — windowed customer aggregations
+customer_agg = (
+    transactions
+    .withWatermark("event_time", "1 minute")
+    .groupBy(
+        F.window("event_time", "1 minute", "30 seconds"),
+        F.col("customer_id"),
+        F.col("currency")
+    )
+    .agg(
+        F.count("transaction_id").alias("tx_count"),
+        F.sum("amount").alias("total_amount"),
+        F.avg("amount").alias("avg_amount"),
+        F.sum(F.when(F.col("status") == "FAILED", 1).otherwise(0)).alias("failed_count")
+    )
+    .withColumn("window_start", F.col("window.start"))
+    .withColumn("window_end",   F.col("window.end"))
+    .drop("window")
+)
+
+agg_query = (
+    customer_agg
+    .writeStream
+    .queryName("santander_job_b_customer_agg")
+    .format("delta")
+    .outputMode("append")
+    .option("checkpointLocation", f"{checkpoint_base}/job_b_agg")
+    .trigger(processingTime="30 seconds")
+    .toTable(f"`{catalog}`.`{schema}`.`santander_stream_customer_agg`")
+)
+
+print(f"Aggregation stream started: {agg_query.name}")
+
+# COMMAND ----------
+
+# DBTITLE 1,Await both streams
+from pyspark.sql.streaming import StreamingQuery
+
+# Wait for any stream to terminate (which would indicate failure in continuous mode)
+spark.streams.awaitAnyTermination()

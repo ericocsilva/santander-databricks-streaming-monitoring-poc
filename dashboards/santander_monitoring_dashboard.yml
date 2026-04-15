@@ -1,0 +1,169 @@
+# Santander Streaming Monitoring Dashboard
+# Lakeview dashboard definition — import via Databricks UI or REST API.
+#
+# Import steps:
+#   1. Databricks UI → SQL → Dashboards → Import
+#   2. Or via API:
+#      curl -X POST https://adb-7405619221628673.13.azuredatabricks.net/api/2.0/lakeview/dashboards \
+#           -H "Authorization: Bearer $DATABRICKS_TOKEN" \
+#           -d @dashboards/santander_monitoring_dashboard.yml
+
+display_name: Santander Streaming Monitoring
+
+pages:
+  - name: Overview
+    display_name: Overview
+    layout:
+      - widget:
+          name: title_text
+          text_box:
+            markdown: |
+              ## Santander — Structured Streaming Health
+              Real-time metrics from `santander_stream_metrics` + `system.lakeflow.job_run_timeline`.
+              Refresh rate: 30s (set in dashboard settings).
+          position: { x: 0, y: 0, width: 6, height: 1 }
+
+      - widget:
+          name: avg_latency_counter
+          query:
+            query: |
+              SELECT ROUND(AVG(batch_duration_ms), 0) AS avg_latency_ms
+              FROM santander_poc.streaming_monitoring.santander_stream_metrics
+              WHERE recorded_at >= CURRENT_TIMESTAMP() - INTERVAL 5 MINUTES
+          viz:
+            type: counter
+            field: avg_latency_ms
+            title: Avg Batch Latency (ms) — last 5 min
+          position: { x: 0, y: 1, width: 2, height: 2 }
+
+      - widget:
+          name: avg_throughput_counter
+          query:
+            query: |
+              SELECT ROUND(AVG(input_rows_per_second), 1) AS avg_rows_per_sec
+              FROM santander_poc.streaming_monitoring.santander_stream_metrics
+              WHERE recorded_at >= CURRENT_TIMESTAMP() - INTERVAL 5 MINUTES
+          viz:
+            type: counter
+            field: avg_rows_per_sec
+            title: Avg Throughput (rows/sec) — last 5 min
+          position: { x: 2, y: 1, width: 2, height: 2 }
+
+      - widget:
+          name: active_queries_counter
+          query:
+            query: |
+              SELECT COUNT(DISTINCT query_name) AS active_queries
+              FROM santander_poc.streaming_monitoring.santander_stream_metrics
+              WHERE recorded_at >= CURRENT_TIMESTAMP() - INTERVAL 2 MINUTES
+          viz:
+            type: counter
+            field: active_queries
+            title: Active Queries (last 2 min)
+          position: { x: 4, y: 1, width: 2, height: 2 }
+
+      - widget:
+          name: throughput_over_time
+          query:
+            query: |
+              SELECT
+                DATE_TRUNC('minute', CAST(recorded_at AS TIMESTAMP)) AS ts,
+                query_name,
+                ROUND(AVG(input_rows_per_second), 2) AS rows_per_sec
+              FROM santander_poc.streaming_monitoring.santander_stream_metrics
+              WHERE recorded_at >= CURRENT_TIMESTAMP() - INTERVAL 1 HOUR
+              GROUP BY 1, 2
+              ORDER BY 1
+          viz:
+            type: line
+            x_column: ts
+            y_columns: [rows_per_sec]
+            series_column: query_name
+            title: Throughput Over Time (rows/sec)
+          position: { x: 0, y: 3, width: 6, height: 3 }
+
+      - widget:
+          name: batch_latency_over_time
+          query:
+            query: |
+              SELECT
+                DATE_TRUNC('minute', CAST(recorded_at AS TIMESTAMP)) AS ts,
+                query_name,
+                ROUND(AVG(batch_duration_ms), 0) AS avg_ms
+              FROM santander_poc.streaming_monitoring.santander_stream_metrics
+              WHERE recorded_at >= CURRENT_TIMESTAMP() - INTERVAL 1 HOUR
+              GROUP BY 1, 2
+              ORDER BY 1
+          viz:
+            type: line
+            x_column: ts
+            y_columns: [avg_ms]
+            series_column: query_name
+            title: Avg Batch Duration Over Time (ms)
+          position: { x: 0, y: 6, width: 6, height: 3 }
+
+      - widget:
+          name: recent_batch_health
+          query:
+            query: |
+              SELECT
+                query_name,
+                batch_id,
+                batch_duration_ms,
+                num_input_rows,
+                ROUND(input_rows_per_second, 2) AS rows_per_sec,
+                recorded_at,
+                CASE
+                  WHEN batch_duration_ms > 30000 THEN 'SLOW'
+                  WHEN input_rows_per_second < 0.5 THEN 'STALLED'
+                  ELSE 'OK'
+                END AS health
+              FROM santander_poc.streaming_monitoring.santander_stream_metrics
+              QUALIFY ROW_NUMBER() OVER (PARTITION BY query_name ORDER BY batch_id DESC) <= 10
+              ORDER BY query_name, batch_id DESC
+          viz:
+            type: table
+            title: Recent Batch Status (last 10 batches per query)
+          position: { x: 0, y: 9, width: 6, height: 4 }
+
+  - name: Transactions
+    display_name: Job B — Transactions
+    layout:
+      - widget:
+          name: failure_rate_over_time
+          query:
+            query: |
+              SELECT
+                window_start,
+                ROUND(100.0 * SUM(failed_count) / NULLIF(SUM(tx_count), 0), 2) AS failure_pct,
+                SUM(tx_count) AS total_tx
+              FROM santander_poc.streaming_monitoring.santander_stream_customer_agg
+              WHERE window_start >= CURRENT_TIMESTAMP() - INTERVAL 1 HOUR
+              GROUP BY window_start
+              ORDER BY window_start
+          viz:
+            type: line
+            x_column: window_start
+            y_columns: [failure_pct]
+            title: Transaction Failure Rate % (1-min windows)
+          position: { x: 0, y: 0, width: 6, height: 3 }
+
+      - widget:
+          name: top_customers_by_volume
+          query:
+            query: |
+              SELECT
+                customer_id,
+                SUM(tx_count)     AS total_tx,
+                SUM(total_amount) AS total_amount_usd
+              FROM santander_poc.streaming_monitoring.santander_stream_customer_agg
+              WHERE window_start >= CURRENT_TIMESTAMP() - INTERVAL 30 MINUTES
+              GROUP BY customer_id
+              ORDER BY total_tx DESC
+              LIMIT 20
+          viz:
+            type: bar
+            x_column: customer_id
+            y_columns: [total_tx]
+            title: Top 20 Customers by Transaction Volume (last 30 min)
+          position: { x: 0, y: 3, width: 6, height: 3 }
