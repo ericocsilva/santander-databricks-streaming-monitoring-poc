@@ -13,9 +13,9 @@
 # COMMAND ----------
 
 # DBTITLE 1,Parameters
-dbutils.widgets.text("catalog",         "workspace",                                             "Catalog")
+dbutils.widgets.text("catalog",         "catalog_4yani7_ijteai",                                             "Catalog")
 dbutils.widgets.text("schema",          "santander_streaming_monitoring",                                      "Schema")
-dbutils.widgets.text("checkpoint_base", "dbfs:/santander_poc/checkpoints",   "Checkpoint base")
+dbutils.widgets.text("checkpoint_base", "/Volumes/catalog_4yani7_ijteai/santander_streaming_monitoring/checkpoints",   "Checkpoint base")
 dbutils.widgets.text("rows_per_second", "50",                                                        "Rate rows/sec")
 
 catalog         = dbutils.widgets.get("catalog")
