@@ -2,20 +2,12 @@ resources:
   jobs:
     santander_stream_job_a:
       name: santander_stream_job_a
-      description: "Job A: Rate source ingest — simple Structured Streaming demo"
+      description: "Job A: Rate source ingest — simple Structured Streaming demo (listener embedded)"
+      # Continuous jobs cannot use depends_on between tasks.
+      # The SantanderStreamingListener is registered at the top of notebook 01,
+      # so a single task covers both listener startup and stream execution.
       tasks:
-        - task_key: start_listener
-          notebook_task:
-            notebook_path: ../notebooks/03_streaming_listener.py
-            base_parameters:
-              catalog: ${var.catalog_name}
-              schema: ${var.schema_name}
-              checkpoint_base: ${var.checkpoint_base}
-          job_cluster_key: job_a_cluster
-
-        - task_key: run_stream
-          depends_on:
-            - task_key: start_listener
+        - task_key: stream
           notebook_task:
             notebook_path: ../notebooks/01_job_a_rate_source.py
             base_parameters:
@@ -39,20 +31,10 @@ resources:
 
     santander_stream_job_b:
       name: santander_stream_job_b
-      description: "Job B: Transaction event simulation with customer/account aggregations"
+      description: "Job B: Transaction event simulation with customer/account aggregations (listener embedded)"
+      # Same pattern as Job A — listener embedded in notebook 02.
       tasks:
-        - task_key: start_listener
-          notebook_task:
-            notebook_path: ../notebooks/03_streaming_listener.py
-            base_parameters:
-              catalog: ${var.catalog_name}
-              schema: ${var.schema_name}
-              checkpoint_base: ${var.checkpoint_base}
-          job_cluster_key: job_b_cluster
-
-        - task_key: run_stream
-          depends_on:
-            - task_key: start_listener
+        - task_key: stream
           notebook_task:
             notebook_path: ../notebooks/02_job_b_transactions.py
             base_parameters:

@@ -2,15 +2,17 @@
 # MAGIC %md
 # MAGIC # Job A — Rate Source Ingest
 # MAGIC Simple Structured Streaming pipeline: `rate` source → transformation → Delta (UC).
+# MAGIC Registers the `SantanderStreamingListener` before starting so all micro-batch
+# MAGIC metrics flow to `santander_stream_metrics`.
 # MAGIC
 # MAGIC **queryName:** `santander_job_a_rate_ingest`
 
 # COMMAND ----------
 
 # DBTITLE 1,Parameters (passed by DAB job or set manually for interactive use)
-dbutils.widgets.text("catalog",         "santander_poc",                                             "Catalog")
-dbutils.widgets.text("schema",          "streaming_monitoring",                                      "Schema")
-dbutils.widgets.text("checkpoint_base", "/Volumes/santander_poc/streaming_monitoring/checkpoints",   "Checkpoint base")
+dbutils.widgets.text("catalog",         "workspace",                                             "Catalog")
+dbutils.widgets.text("schema",          "santander_streaming_monitoring",                                      "Schema")
+dbutils.widgets.text("checkpoint_base", "dbfs:/santander_poc/checkpoints",   "Checkpoint base")
 dbutils.widgets.text("rows_per_second", "100",                                                       "Rate rows/sec")
 
 catalog         = dbutils.widgets.get("catalog")
@@ -24,6 +26,77 @@ target_table    = f"`{catalog}`.`{schema}`.`santander_stream_events_a`"
 print(f"Target table    : {target_table}")
 print(f"Checkpoint path : {checkpoint_path}")
 print(f"Rows/sec        : {rows_per_second}")
+
+# COMMAND ----------
+
+import json
+from datetime import datetime, timezone
+from pyspark.sql.streaming import StreamingQueryListener
+
+# DBTITLE 1,SantanderStreamingListener — registers before any stream starts
+class SantanderStreamingListener(StreamingQueryListener):
+    """
+    Captures StreamingQueryProgress events and persists one row per micro-batch
+    to the santander_stream_metrics Delta table (Unity Catalog).
+    Embedded here so a single-task continuous job handles both listener and stream.
+    See notebooks/03_streaming_listener.py for the standalone / interactive version.
+    """
+
+    def __init__(self, catalog: str, schema: str):
+        self._table = f"`{catalog}`.`{schema}`.`santander_stream_metrics`"
+
+    def onQueryStarted(self, event):
+        print(f"[Listener] STARTED  name={event.name}  id={event.id}")
+
+    def onQueryProgress(self, event):
+        p = event.progress
+        row = {
+            "query_name":                 p.name or "unnamed",
+            "query_id":                   str(p.id),
+            "run_id":                     str(p.runId),
+            "batch_id":                   int(p.batchId),
+            "timestamp":                  p.timestamp,
+            "input_rows_per_second":      float(p.inputRowsPerSecond or 0.0),
+            "processed_rows_per_second":  float(p.processedRowsPerSecond or 0.0),
+            "batch_duration_ms":          int(p.batchDuration or 0),
+            "num_input_rows":             int(p.numInputRows or 0),
+            "sources_json": json.dumps([{
+                "description":               s.description,
+                "start_offset":              str(s.startOffset),
+                "end_offset":                str(s.endOffset),
+                "num_input_rows":            s.numInputRows,
+                "input_rows_per_second":     float(s.inputRowsPerSecond or 0.0),
+                "processed_rows_per_second": float(s.processedRowsPerSecond or 0.0),
+            } for s in (p.sources or [])]),
+            "sink_description":           p.sink.description if p.sink else None,
+            "state_operators_json": json.dumps([{
+                "num_rows_total":    op.numRowsTotal,
+                "num_rows_updated":  op.numRowsUpdated,
+                "memory_used_bytes": op.memoryUsedBytes,
+            } for op in (p.stateOperators or [])]),
+            "recorded_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            (spark.createDataFrame([row])
+                  .write.format("delta").mode("append")
+                  .saveAsTable(self._table))
+            # ── Dynatrace integration point ─────────────────────────────────────
+            # send_dynatrace_metrics(row)   # see docs/dynatrace-integration.md
+            # ───────────────────────────────────────────────────────────────────
+        except Exception as exc:
+            print(f"[Listener] WARNING: failed to write metrics row: {exc}")
+
+    def onQueryTerminated(self, event):
+        print(f"[Listener] TERMINATED  id={event.id}  exception={event.exception}")
+
+
+_LISTENER_ATTR = "_santander_listener_registered"
+if not getattr(spark, _LISTENER_ATTR, False):
+    spark.streams.addListener(SantanderStreamingListener(catalog, schema))
+    setattr(spark, _LISTENER_ATTR, True)
+    print(f"[Listener] Registered — metrics → `{catalog}`.`{schema}`.`santander_stream_metrics`")
+else:
+    print("[Listener] Already registered, skipping.")
 
 # COMMAND ----------
 

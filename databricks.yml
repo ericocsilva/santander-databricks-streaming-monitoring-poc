@@ -7,13 +7,13 @@ include:
 variables:
   catalog_name:
     description: Unity Catalog catalog for the PoC
-    default: santander_poc
+    default: workspace
   schema_name:
     description: Schema within the catalog
-    default: streaming_monitoring
+    default: santander_streaming_monitoring
   checkpoint_base:
-    description: Volume path for streaming checkpoints
-    default: /Volumes/${var.catalog_name}/${var.schema_name}/checkpoints
+    description: DBFS path for streaming checkpoints
+    default: dbfs:/santander_poc/checkpoints
 
 targets:
   dev:
@@ -29,4 +29,5 @@ targets:
       host: https://adb-7405619221628673.13.azuredatabricks.net
       profile: Demo
     variables:
-      catalog_name: santander_poc_prod
+      catalog_name: workspace
+      schema_name: santander_streaming_monitoring_prod
