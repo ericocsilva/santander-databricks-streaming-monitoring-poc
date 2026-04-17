@@ -53,7 +53,7 @@ FIELD_MAPPING = {
 THRESHOLDS = {
     "max_batch_duration_ms":    30_000,   # 30 s → HIGH urgency
     "min_input_rows_per_second": 0.5,     # near-zero → stream likely stalled
-    "lookback_minutes":          5,
+    "lookback_minutes":          15,  # 15 min gives cluster-start headroom for demos
 }
 
 # COMMAND ----------
