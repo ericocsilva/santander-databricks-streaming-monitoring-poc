@@ -50,7 +50,7 @@ Open the **Cluster → Spark UI → Structured Streaming** tab. Show:
 
 ### 3. Show the StreamingQueryListener (2 min)
 
-Open notebook `01_job_a_rate_source.py` in the workspace. Walk through:
+Open notebook `01_job_a_rate_source.py` in the workspace (or `03_check_alerts.py` for the alert logic). Walk through:
 - `SantanderStreamingListener` registered at startup
 - `onQueryProgress` captures `batch_duration_ms`, `input_rows_per_second`, etc.
 - Writes one row per micro-batch to `santander_stream_metrics` in Unity Catalog
@@ -185,7 +185,7 @@ WHERE batch_id = 9999
 
 ### 6. Show the Architecture (1 min)
 
-Open `resources/jobs.yml`. Walk through the `santander_alert_job` definition:
+Open `resources/jobs.yml` and `notebooks/03_check_alerts.py`. Walk through the `santander_alert_job` definition:
 
 - **`check_alerts` task** — queries `santander_stream_metrics`, writes to `santander_alert_violations`, raises exception
 - **`webhook_notifications.on_failure`** — fires when the job fails, POSTs to the notification destination
@@ -200,7 +200,7 @@ Open `resources/jobs.yml`. Walk through the `santander_alert_job` definition:
 ### 7. Dynatrace (1 min)
 
 Open `docs/dynatrace-integration.md`. Point to Option 2b (MINT API push).
-Show the `send_dynatrace_metrics()` function in notebook `01_job_a_rate_source.py`.
+Show the `send_dynatrace_metrics()` function in notebook `01_job_a_rate_source.py` or `02_job_b_transactions.py`.
 
 > "One function call per micro-batch ships four metrics to Dynatrace.
 > Query them in Dynatrace Notebooks with DQL:

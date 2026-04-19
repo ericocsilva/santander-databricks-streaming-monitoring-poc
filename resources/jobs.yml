@@ -68,7 +68,7 @@ resources:
         # which triggers webhook_notifications.on_failure to ServiceNow.
         - task_key: check_alerts
           notebook_task:
-            notebook_path: ../notebooks/04_check_alerts.py
+            notebook_path: ../notebooks/03_check_alerts.py
             base_parameters:
               catalog: ${var.catalog_name}
               schema: ${var.schema_name}

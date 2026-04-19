@@ -66,7 +66,7 @@ santander_alert_job:
   tasks:
     - task_key: check_alerts
       notebook_task:
-        notebook_path: ../notebooks/04_check_alerts.py
+        notebook_path: ../notebooks/03_check_alerts.py
         base_parameters:
           catalog: ${var.catalog_name}
           schema: ${var.schema_name}
@@ -105,7 +105,7 @@ Databricks sends the following JSON payload on job failure:
 }
 ```
 
-### 5. Alert Detection Notebook (`notebooks/04_check_alerts.py`)
+### 5. Alert Detection Notebook (`notebooks/03_check_alerts.py`)
 
 Key thresholds:
 

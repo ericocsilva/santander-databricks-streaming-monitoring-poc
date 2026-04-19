@@ -60,11 +60,11 @@ resources/
   jobs.yml                      Jobs A, B, and alert job definitions
   dashboards.yml                Lakeview dashboard reference
 notebooks/
+  00_setup.py                   One-time setup (catalog, schema, tables, volume)
   01_job_a_rate_source.py       Job A: rate source → Delta + listener + Dynatrace push
   02_job_b_transactions.py      Job B: mock transactions → Delta + listener + Dynatrace push
-  03_streaming_listener.py      Standalone StreamingQueryListener (reference)
-  04_check_alerts.py            Threshold detector — writes violations, raises exception
-  05_servicenow_notify.py       Direct REST notifier (reference, not used in job)
+  03_check_alerts.py            Threshold detector — writes violations, raises exception
+  04_dashboard_queries.sql      SQL queries powering the Lakeview dashboard
 docs/
   dynatrace-integration.md      Option 1 (extension) + Option 2b (MINT API push)
   demo-guide.md                 Step-by-step demo script
