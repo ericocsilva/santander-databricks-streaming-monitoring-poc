@@ -28,7 +28,7 @@ resources:
               spark.sql.streaming.metricsEnabled: "true"
 
       continuous:
-        pause_status: UNPAUSED
+        pause_status: PAUSED
 
     santander_stream_job_b:
       name: santander_stream_job_b
@@ -56,7 +56,7 @@ resources:
               spark.sql.streaming.metricsEnabled: "true"
 
       continuous:
-        pause_status: UNPAUSED
+        pause_status: PAUSED
 
     santander_alert_job:
       name: santander_alert_job
