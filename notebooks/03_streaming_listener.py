@@ -12,9 +12,9 @@
 # COMMAND ----------
 
 # DBTITLE 1,Parameters
-dbutils.widgets.text("catalog",         "catalog_4yani7_ijteai",                                            "Catalog")
+dbutils.widgets.text("catalog",         "catalog_mm4lj8_71eig1",                                            "Catalog")
 dbutils.widgets.text("schema",          "santander_streaming_monitoring",                                     "Schema")
-dbutils.widgets.text("checkpoint_base", "/Volumes/catalog_4yani7_ijteai/santander_streaming_monitoring/checkpoints",  "Checkpoint base")
+dbutils.widgets.text("checkpoint_base", "/Volumes/catalog_mm4lj8_71eig1/santander_streaming_monitoring/checkpoints",  "Checkpoint base")
 
 catalog         = dbutils.widgets.get("catalog")
 schema          = dbutils.widgets.get("schema")

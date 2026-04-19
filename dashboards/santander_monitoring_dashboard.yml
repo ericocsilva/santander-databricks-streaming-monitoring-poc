@@ -4,7 +4,7 @@
 # Import steps:
 #   1. Databricks UI → SQL → Dashboards → Import
 #   2. Or via API:
-#      curl -X POST https://adb-7405619221628673.13.azuredatabricks.net/api/2.0/lakeview/dashboards \
+#      curl -X POST https://adb-7405605813170776.16.azuredatabricks.net/api/2.0/lakeview/dashboards \
 #           -H "Authorization: Bearer $DATABRICKS_TOKEN" \
 #           -d @dashboards/santander_monitoring_dashboard.yml
 
@@ -28,7 +28,7 @@ pages:
           query:
             query: |
               SELECT ROUND(AVG(batch_duration_ms), 0) AS avg_latency_ms
-              FROM catalog_4yani7_ijteai.santander_streaming_monitoring.santander_stream_metrics
+              FROM catalog_mm4lj8_71eig1.santander_streaming_monitoring.santander_stream_metrics
               WHERE recorded_at >= CURRENT_TIMESTAMP() - INTERVAL 5 MINUTES
           viz:
             type: counter
@@ -41,7 +41,7 @@ pages:
           query:
             query: |
               SELECT ROUND(AVG(input_rows_per_second), 1) AS avg_rows_per_sec
-              FROM catalog_4yani7_ijteai.santander_streaming_monitoring.santander_stream_metrics
+              FROM catalog_mm4lj8_71eig1.santander_streaming_monitoring.santander_stream_metrics
               WHERE recorded_at >= CURRENT_TIMESTAMP() - INTERVAL 5 MINUTES
           viz:
             type: counter
@@ -54,7 +54,7 @@ pages:
           query:
             query: |
               SELECT COUNT(DISTINCT query_name) AS active_queries
-              FROM catalog_4yani7_ijteai.santander_streaming_monitoring.santander_stream_metrics
+              FROM catalog_mm4lj8_71eig1.santander_streaming_monitoring.santander_stream_metrics
               WHERE recorded_at >= CURRENT_TIMESTAMP() - INTERVAL 2 MINUTES
           viz:
             type: counter
@@ -70,7 +70,7 @@ pages:
                 DATE_TRUNC('minute', CAST(recorded_at AS TIMESTAMP)) AS ts,
                 query_name,
                 ROUND(AVG(input_rows_per_second), 2) AS rows_per_sec
-              FROM catalog_4yani7_ijteai.santander_streaming_monitoring.santander_stream_metrics
+              FROM catalog_mm4lj8_71eig1.santander_streaming_monitoring.santander_stream_metrics
               WHERE recorded_at >= CURRENT_TIMESTAMP() - INTERVAL 1 HOUR
               GROUP BY 1, 2
               ORDER BY 1
@@ -90,7 +90,7 @@ pages:
                 DATE_TRUNC('minute', CAST(recorded_at AS TIMESTAMP)) AS ts,
                 query_name,
                 ROUND(AVG(batch_duration_ms), 0) AS avg_ms
-              FROM catalog_4yani7_ijteai.santander_streaming_monitoring.santander_stream_metrics
+              FROM catalog_mm4lj8_71eig1.santander_streaming_monitoring.santander_stream_metrics
               WHERE recorded_at >= CURRENT_TIMESTAMP() - INTERVAL 1 HOUR
               GROUP BY 1, 2
               ORDER BY 1
@@ -118,7 +118,7 @@ pages:
                   WHEN input_rows_per_second < 0.5 THEN 'STALLED'
                   ELSE 'OK'
                 END AS health
-              FROM catalog_4yani7_ijteai.santander_streaming_monitoring.santander_stream_metrics
+              FROM catalog_mm4lj8_71eig1.santander_streaming_monitoring.santander_stream_metrics
               QUALIFY ROW_NUMBER() OVER (PARTITION BY query_name ORDER BY batch_id DESC) <= 10
               ORDER BY query_name, batch_id DESC
           viz:
@@ -137,7 +137,7 @@ pages:
                 window_start,
                 ROUND(100.0 * SUM(failed_count) / NULLIF(SUM(tx_count), 0), 2) AS failure_pct,
                 SUM(tx_count) AS total_tx
-              FROM catalog_4yani7_ijteai.santander_streaming_monitoring.santander_stream_customer_agg
+              FROM catalog_mm4lj8_71eig1.santander_streaming_monitoring.santander_stream_customer_agg
               WHERE window_start >= CURRENT_TIMESTAMP() - INTERVAL 1 HOUR
               GROUP BY window_start
               ORDER BY window_start
@@ -156,7 +156,7 @@ pages:
                 customer_id,
                 SUM(tx_count)     AS total_tx,
                 SUM(total_amount) AS total_amount_usd
-              FROM catalog_4yani7_ijteai.santander_streaming_monitoring.santander_stream_customer_agg
+              FROM catalog_mm4lj8_71eig1.santander_streaming_monitoring.santander_stream_customer_agg
               WHERE window_start >= CURRENT_TIMESTAMP() - INTERVAL 30 MINUTES
               GROUP BY customer_id
               ORDER BY total_tx DESC

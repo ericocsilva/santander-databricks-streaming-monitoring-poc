@@ -7,27 +7,30 @@ include:
 variables:
   catalog_name:
     description: Unity Catalog catalog for the PoC
-    default: catalog_4yani7_ijteai
+    default: catalog_mm4lj8_71eig1
   schema_name:
     description: Schema within the catalog
     default: santander_streaming_monitoring
   checkpoint_base:
     description: UC Volume path for streaming checkpoints
     default: /Volumes/${var.catalog_name}/${var.schema_name}/checkpoints
+  servicenow_webhook_destination_id:
+    description: Databricks notification destination ID for the ServiceNow webhook
+    default: 35ef34c7-0e9c-44fa-b45d-ba7d02986339
 
 targets:
   dev:
     mode: development
     default: true
     workspace:
-      host: https://adb-7405619221628673.13.azuredatabricks.net
+      host: https://adb-7405605813170776.16.azuredatabricks.net
       profile: Demo
 
   prod:
     mode: production
     workspace:
-      host: https://adb-7405619221628673.13.azuredatabricks.net
+      host: https://adb-7405605813170776.16.azuredatabricks.net
       profile: Demo
     variables:
-      catalog_name: catalog_4yani7_ijteai
+      catalog_name: catalog_mm4lj8_71eig1
       schema_name: santander_streaming_monitoring_prod

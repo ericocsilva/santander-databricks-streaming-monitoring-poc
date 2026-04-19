@@ -3,6 +3,6 @@ resources:
     santander_monitoring_dashboard:
       display_name: Santander Streaming Monitoring
       file_path: ../dashboards/santander_monitoring_dashboard.lvdash.json
-      warehouse_id: 815a5bc6b9c5e919   # Serverless Starter Warehouse (FEVM)
+      warehouse_id: be84bcdd2cf1cb07   # Serverless Starter Warehouse
       embed_credentials: false
       parent_path: /Users/erico.silva@databricks.com

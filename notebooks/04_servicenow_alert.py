@@ -15,7 +15,7 @@
 # COMMAND ----------
 
 # DBTITLE 1,Parameters
-dbutils.widgets.text("catalog", "catalog_4yani7_ijteai",       "Catalog")
+dbutils.widgets.text("catalog", "catalog_mm4lj8_71eig1",       "Catalog")
 dbutils.widgets.text("schema",  "santander_streaming_monitoring", "Schema")
 
 catalog = dbutils.widgets.get("catalog")
@@ -80,7 +80,7 @@ def create_incident(query_name: str, alert_type: str, details: dict, urgency: in
         f"Query   : {query_name}\n"
         f"Alert   : {alert_type}\n"
         f"Time    : {datetime.now(timezone.utc).isoformat()}\n"
-        f"Workspace: https://adb-7405619221628673.13.azuredatabricks.net\n\n"
+        f"Workspace: https://adb-7405605813170776.16.azuredatabricks.net\n\n"
         f"Metric details:\n{json.dumps(details, indent=2)}\n\n"
         f"Recommended actions:\n"
         f"  1. Open Spark UI → Structured Streaming tab\n"
@@ -120,21 +120,26 @@ def create_incident(query_name: str, alert_type: str, details: dict, urgency: in
         json=payload,
         timeout=15,
     )
+    print(f"[ServiceNow] HTTP {resp.status_code} — body: {resp.text[:300]!r}")
     resp.raise_for_status()
-    incident_number = resp.json()["result"]["number"]
+    try:
+        incident_number = resp.json()["result"]["number"]
+    except (ValueError, KeyError):
+        # 2xx response but empty or unexpected body — incident was still created
+        incident_number = f"INC_CREATED_{resp.status_code}"
     print(f"[ServiceNow] Incident created: {incident_number}")
     return incident_number
 
 # COMMAND ----------
 
 # DBTITLE 1,Query metrics table for threshold violations
-cutoff = (datetime.now(timezone.utc) - timedelta(minutes=THRESHOLDS["lookback_minutes"])).isoformat()
+cutoff = (datetime.now(timezone.utc) - timedelta(minutes=THRESHOLDS["lookback_minutes"])).strftime('%Y-%m-%d %H:%M:%S')
 
 recent = spark.sql(f"""
     SELECT
         query_name,
-        AVG(batch_duration_ms)          AS avg_batch_duration_ms,
-        AVG(input_rows_per_second)       AS avg_input_rows_per_second,
+        MAX(batch_duration_ms)           AS avg_batch_duration_ms,
+        MIN(input_rows_per_second)       AS avg_input_rows_per_second,
         MAX(batch_id)                    AS latest_batch_id,
         COUNT(*)                         AS batch_count,
         MAX(recorded_at)                 AS last_recorded_at

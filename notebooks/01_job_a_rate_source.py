@@ -10,9 +10,9 @@
 # COMMAND ----------
 
 # DBTITLE 1,Parameters (passed by DAB job or set manually for interactive use)
-dbutils.widgets.text("catalog",         "catalog_4yani7_ijteai",                                             "Catalog")
+dbutils.widgets.text("catalog",         "catalog_mm4lj8_71eig1",                                             "Catalog")
 dbutils.widgets.text("schema",          "santander_streaming_monitoring",                                      "Schema")
-dbutils.widgets.text("checkpoint_base", "/Volumes/catalog_4yani7_ijteai/santander_streaming_monitoring/checkpoints",   "Checkpoint base")
+dbutils.widgets.text("checkpoint_base", "/Volumes/catalog_mm4lj8_71eig1/santander_streaming_monitoring/checkpoints",   "Checkpoint base")
 dbutils.widgets.text("rows_per_second", "100",                                                       "Rate rows/sec")
 
 catalog         = dbutils.widgets.get("catalog")
@@ -30,8 +30,36 @@ print(f"Rows/sec        : {rows_per_second}")
 # COMMAND ----------
 
 import json
+import requests
 from datetime import datetime, timezone
 from pyspark.sql.streaming import StreamingQueryListener
+
+# ── Dynatrace Metrics Ingest (Option 2b) ──────────────────────────────────────
+DT_METRICS_INGEST_URL = "https://iuo13365.live.dynatrace.com/api/v2/metrics/ingest"
+DT_API_TOKEN          = "YOUR_DT_TOKEN"   # ← Replace or use dbutils.secrets.get()
+
+def send_dynatrace_metrics(row: dict):
+    """Push one micro-batch row to Dynatrace MINT API."""
+    query_name = row["query_name"].replace(" ", "_")
+    ts_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    lines = [
+        f"santander.streaming.batch_duration_ms,query_name={query_name} gauge,{row['batch_duration_ms']} {ts_ms}",
+        f"santander.streaming.input_rows_per_second,query_name={query_name} gauge,{row['input_rows_per_second']} {ts_ms}",
+        f"santander.streaming.processed_rows_per_second,query_name={query_name} gauge,{row['processed_rows_per_second']} {ts_ms}",
+        f"santander.streaming.num_input_rows,query_name={query_name} gauge,{row['num_input_rows']} {ts_ms}",
+    ]
+    try:
+        resp = requests.post(
+            DT_METRICS_INGEST_URL,
+            headers={"Authorization": f"Api-Token {DT_API_TOKEN}", "Content-Type": "text/plain; charset=utf-8"},
+            data="\n".join(lines),
+            timeout=5,
+        )
+        if resp.status_code not in (202, 204):
+            print(f"[Dynatrace] Unexpected response: {resp.status_code} {resp.text}")
+    except Exception as exc:
+        print(f"[Dynatrace] WARNING: failed to send metrics: {exc}")
+# ──────────────────────────────────────────────────────────────────────────────
 
 # DBTITLE 1,SantanderStreamingListener — registers before any stream starts
 class SantanderStreamingListener(StreamingQueryListener):
@@ -81,7 +109,7 @@ class SantanderStreamingListener(StreamingQueryListener):
                   .write.format("delta").mode("append")
                   .saveAsTable(self._table))
             # ── Dynatrace integration point ─────────────────────────────────────
-            # send_dynatrace_metrics(row)   # see docs/dynatrace-integration.md
+            send_dynatrace_metrics(row)
             # ───────────────────────────────────────────────────────────────────
         except Exception as exc:
             print(f"[Listener] WARNING: failed to write metrics row: {exc}")

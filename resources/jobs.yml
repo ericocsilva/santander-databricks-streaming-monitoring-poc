@@ -60,11 +60,28 @@ resources:
 
     santander_alert_job:
       name: santander_alert_job
-      description: "Periodic alert check — queries metrics table and fires ServiceNow incidents"
+      description: "Periodic alert check — detects violations (task 1) and fires ServiceNow incidents via webhook-triggered task (task 2)"
+
       tasks:
+        # Task 1: detect threshold violations, write to santander_alert_violations,
+        # raise exception if any found — this triggers webhook_notifications.on_failure
+        # and allows the notify_servicenow task to run.
         - task_key: check_alerts
           notebook_task:
-            notebook_path: ../notebooks/04_servicenow_alert.py
+            notebook_path: ../notebooks/04_check_alerts.py
+            base_parameters:
+              catalog: ${var.catalog_name}
+              schema: ${var.schema_name}
+          job_cluster_key: alert_cluster
+
+        # Task 2: webhook-triggered notifier — runs ONLY when check_alerts fails,
+        # reads violations from the table and creates ServiceNow incidents.
+        - task_key: notify_servicenow
+          depends_on:
+            - task_key: check_alerts
+          run_if: AT_LEAST_ONE_FAILED
+          notebook_task:
+            notebook_path: ../notebooks/05_servicenow_notify.py
             base_parameters:
               catalog: ${var.catalog_name}
               schema: ${var.schema_name}
@@ -83,7 +100,13 @@ resources:
             custom_tags:
               ResourceClass: SingleNode
 
+      # Fires an HTTP webhook to the ServiceNow notification destination
+      # when the check_alerts task fails (violations detected).
+      webhook_notifications:
+        on_failure:
+          - id: ${var.servicenow_webhook_destination_id}
+
       schedule:
         quartz_cron_expression: "0 */5 * * * ?"
         timezone_id: America/Sao_Paulo
-        pause_status: PAUSED   # Enable after configuring real ServiceNow credentials
+        pause_status: PAUSED   # Set to UNPAUSED once credentials are configured

@@ -7,7 +7,7 @@
 # COMMAND ----------
 
 # DBTITLE 1,Parameters
-dbutils.widgets.text("catalog", "catalog_4yani7_ijteai", "Catalog")
+dbutils.widgets.text("catalog", "catalog_mm4lj8_71eig1", "Catalog")
 dbutils.widgets.text("schema",  "santander_streaming_monitoring", "Schema")
 
 catalog = dbutils.widgets.get("catalog")
