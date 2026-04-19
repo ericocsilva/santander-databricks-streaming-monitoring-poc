@@ -115,7 +115,17 @@ for row in recent.collect():
         })
 
 if violations:
-    vdf = spark.createDataFrame(violations)
+    from pyspark.sql.types import StructType, StructField, StringType, IntegerType, TimestampType
+    schema_viol = StructType([
+        StructField("query_name",      StringType(),    False),
+        StructField("alert_type",      StringType(),    False),
+        StructField("details_json",    StringType(),    True),
+        StructField("urgency",         IntegerType(),   True),
+        StructField("detected_at",     TimestampType(), False),
+        StructField("notified_at",     TimestampType(), True),
+        StructField("incident_number", StringType(),    True),
+    ])
+    vdf = spark.createDataFrame(violations, schema=schema_viol)
     (vdf.write
         .format("delta")
         .mode("append")

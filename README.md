@@ -1,43 +1,53 @@
 # Santander Brazil — Databricks Streaming Monitoring PoC
 
 End-to-end proof of concept demonstrating Structured Streaming observability on Databricks,
-with integration hooks for **ServiceNow** (incident creation) and **Dynatrace** (APM/metrics).
+with integration to **ServiceNow** (incident creation via webhook) and **Dynatrace** (MINT API push).
 
-**Target workspace (FEVM):** `https://adb-7405619221628673.13.azuredatabricks.net`
+**Workspace:** `https://adb-7405605813170776.16.azuredatabricks.net`
+**Catalog:** `catalog_mm4lj8_71eig1`
+**Schema:** `santander_streaming_monitoring`
 
 ---
 
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────┐
-│              Databricks (FEVM workspace)             │
-│                                                     │
-│  ┌──────────────┐    ┌──────────────────────────┐   │
-│  │   Job A      │    │         Job B            │   │
-│  │  rate source │    │  mock transactions +     │   │
-│  │  → Delta UC  │    │  customer aggregations   │   │
-│  └──────┬───────┘    └────────────┬─────────────┘   │
-│         │                         │                  │
-│         └──────────┬──────────────┘                  │
-│                    ▼                                  │
-│       SantanderStreamingListener                      │
-│       (per-micro-batch metrics)                       │
-│                    │                                  │
-│                    ▼                                  │
-│       santander_stream_metrics (Delta / UC)           │
-│                    │                                  │
-│          ┌─────────┴──────────┐                       │
-│          ▼                    ▼                       │
-│   SQL Dashboard         Alert Job (5 min)            │
-│   (latency, throughput  │                            │
-│    batch health)        ▼                            │
-│                   ServiceNow API ──► Incident         │
-│                   (placeholder)                       │
-│                                                     │
-│  Dynatrace ◄── Option 1: Extension (system tables)  │
-│            ◄── Option 2: Listener push (MINT API)   │
-└─────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│                  Databricks Workspace                        │
+│                                                              │
+│  ┌──────────────┐    ┌──────────────────────────┐            │
+│  │   Job A      │    │         Job B            │            │
+│  │  rate source │    │  mock transactions +     │            │
+│  │  → Delta UC  │    │  customer aggregations   │            │
+│  └──────┬───────┘    └────────────┬─────────────┘            │
+│         │  StreamingQueryListener │  (embedded in notebooks) │
+│         └──────────┬──────────────┘                          │
+│                    ▼                                         │
+│       santander_stream_metrics (Delta / UC)                  │
+│                    │                                         │
+│          ┌─────────┴──────────┐                              │
+│          ▼                    ▼                              │
+│   SQL Dashboard        santander_alert_job (every 5 min)    │
+│   (Lakeview)                  │                              │
+│                               ▼                              │
+│                        check_alerts notebook                 │
+│                        writes → santander_alert_violations   │
+│                        raises exception if violations found  │
+│                               │ job FAILS                    │
+│                               ▼                              │
+│                  webhook_notifications.on_failure            │
+│                               │                              │
+└───────────────────────────────┼──────────────────────────────┘
+                                │ HTTP POST (Basic auth)
+                                ▼
+              ServiceNow Scripted REST API
+              /api/2005702/databricks_webhook/event
+                                │
+                                ▼
+                     Incident created in ServiceNow
+
+Dynatrace ◄── MINT API push from StreamingQueryListener
+               (4 metrics per micro-batch, per query)
 ```
 
 ---
@@ -45,37 +55,32 @@ with integration hooks for **ServiceNow** (incident creation) and **Dynatrace** 
 ## Repository Structure
 
 ```
-bundles/
-  databricks.yml            DAB root — targets dev + prod
-  resources/
-    clusters.yml            Shared interactive cluster
-    jobs.yml                Jobs A, B, and alert job
-    unity_catalog.yml       Schema + checkpoint volume
-    connections.yml         ServiceNow HTTP connection placeholder
+databricks.yml                  DAB root — variables, dev + prod targets
+resources/
+  jobs.yml                      Jobs A, B, and alert job definitions
+  dashboards.yml                Lakeview dashboard reference
 notebooks/
-  00_setup.py               One-time setup (catalog, schema, tables, volume)
-  01_job_a_rate_source.py   Job A: rate source → Delta
-  02_job_b_transactions.py  Job B: mock transactions → raw + aggregations
-  03_streaming_listener.py  StreamingQueryListener → santander_stream_metrics
-  04_servicenow_alert.py    Threshold checks → ServiceNow incident API
-  05_dashboard_queries.sql  SQL queries powering the dashboard
-dashboards/
-  santander_monitoring_dashboard.yml   Lakeview dashboard definition
+  01_job_a_rate_source.py       Job A: rate source → Delta + listener + Dynatrace push
+  02_job_b_transactions.py      Job B: mock transactions → Delta + listener + Dynatrace push
+  03_streaming_listener.py      Standalone StreamingQueryListener (reference)
+  04_check_alerts.py            Threshold detector — writes violations, raises exception
+  05_servicenow_notify.py       Direct REST notifier (reference, not used in job)
 docs/
-  dynatrace-integration.md  Option 1 (extension) + Option 2 (push API)
-  demo-guide.md             15-min demo script for the customer meeting
+  dynatrace-integration.md      Option 1 (extension) + Option 2b (MINT API push)
+  demo-guide.md                 Step-by-step demo script
 inputs/
-  user-context.md           Original requirements (Portuguese)
+  user-context.md               Original requirements (Portuguese)
 ```
 
 ---
 
 ## Prerequisites
 
-- Databricks CLI ≥ 0.278.0 (`databricks --version`)
-- Unity Catalog enabled on the FEVM workspace
-- `CREATE SCHEMA` privilege on the `santander_poc` catalog
-- `Demo` profile configured in `~/.databrickscfg` pointing to the FEVM workspace
+- Databricks CLI ≥ 0.297.0 (`databricks --version`)
+- `Demo` profile configured in `~/.databrickscfg` pointing to the workspace
+- Unity Catalog enabled — catalog `catalog_mm4lj8_71eig1` with schema `santander_streaming_monitoring`
+- Databricks notification destination `f94521f3-802b-4c7f-90f5-7aa08613062a` configured (ServiceNow webhook)
+- ServiceNow Scripted REST API deployed at `https://dev249744.service-now.com/api/2005702/databricks_webhook/event`
 
 ---
 
@@ -88,48 +93,116 @@ databricks bundle validate
 # 2. Deploy to dev (default target)
 databricks bundle deploy --target dev
 
-# 3. Run one-time setup
-databricks bundle run santander_setup --target dev   # or open 00_setup.py interactively
-
-# 4. Start streaming jobs
+# 3. Start streaming jobs (continuous — run once, stay running)
 databricks bundle run santander_stream_job_a --target dev
 databricks bundle run santander_stream_job_b --target dev
+
+# 4. Run the alert job manually (or unpause the schedule — see below)
+databricks bundle run santander_alert_job --target dev
 ```
 
 ---
 
-## Demo
+## Alert Job Schedule
 
-See [docs/demo-guide.md](docs/demo-guide.md) for the full 15-minute demo script.
+The alert job (`santander_alert_job`) is scheduled every 5 minutes but **starts paused**.
 
----
+To enable automatic scheduling, change `pause_status: PAUSED` → `pause_status: UNPAUSED`
+in `resources/jobs.yml` and redeploy:
 
-## ServiceNow Configuration
-
-Edit `notebooks/04_servicenow_alert.py` and replace the four `# ← Replace` lines:
-
-```python
-SERVICENOW_URL      = "https://YOUR_INSTANCE.service-now.com"
-SERVICENOW_USERNAME = "YOUR_USERNAME"
-SERVICENOW_PASSWORD = "YOUR_PASSWORD"
-FIELD_MAPPING = { "assignment_group": "DataPlatform_Ops", ... }
-```
-
-Or use Databricks Secrets (recommended):
 ```bash
-databricks secrets create-scope --scope santander_poc
-databricks secrets put --scope santander_poc --key servicenow_url
+databricks bundle deploy --target dev
 ```
-
-Then in the notebook: `SERVICENOW_URL = dbutils.secrets.get("santander_poc", "servicenow_url")`
-
-After configuring, set `pause_status: UNPAUSED` for `santander_alert_job` in
-`bundles/resources/jobs.yml` and redeploy.
 
 ---
 
-## Dynatrace Configuration
+## ServiceNow Integration
 
-See [docs/dynatrace-integration.md](docs/dynatrace-integration.md) for both options:
-- **Option 1** — Databricks Workspace Extension (no code changes)
-- **Option 2** — Push metrics from the Listener (one uncommented line)
+The alert job uses **`webhook_notifications.on_failure`** — when `check_alerts` detects
+violations and raises an exception, the job fails and Databricks automatically POSTs
+to the configured notification destination.
+
+### Notification Destination
+
+The destination (`f94521f3-802b-4c7f-90f5-7aa08613062a`) points to the ServiceNow
+Scripted REST API. To recreate it (e.g. after a workspace migration):
+
+```bash
+databricks api post /api/2.0/notification-destinations --profile Demo --json '{
+  "display_name": "ServiceNow Webhook",
+  "config": {
+    "generic_webhook": {
+      "url": "https://YOUR_INSTANCE.service-now.com/api/2005702/databricks_webhook/event",
+      "username": "YOUR_USERNAME",
+      "password": "YOUR_PASSWORD"
+    }
+  }
+}'
+```
+
+Then update `servicenow_webhook_destination_id` in `databricks.yml` and redeploy.
+
+### ServiceNow Scripted REST API
+
+The endpoint lives at:
+```
+POST https://dev249744.service-now.com/api/2005702/databricks_webhook/event
+```
+
+Script (in ServiceNow Studio → Databricks Webhook Receiver → receive resource):
+```javascript
+(function process(request, response) {
+    var body = JSON.parse(request.body.dataString || "{}");
+    var inc = new GlideRecord("incident");
+    inc.initialize();
+    inc.short_description = "[Databricks] Alert job failed: " + (body.job_name || "santander_alert_job");
+    inc.description = "Databricks streaming alert detected threshold violations.\n\n" +
+        "Job: " + (body.job_name || "") + "\n" +
+        "Run URL: " + (body.run_page_url || "") + "\n" +
+        "Message: " + (body.state_message || "") + "\n" +
+        "Run ID: " + (body.run_id || "");
+    inc.urgency = 2;
+    inc.assignment_group.setDisplayValue("Service Desk");
+    inc.caller_id.setDisplayValue("admin");
+    inc.insert();
+    gs.log("Databricks Webhook: incident created " + inc.number, "databricks_webhook");
+    response.setStatus(200);
+    response.setBody({ status: "received", incident: inc.number });
+})(request, response);
+```
+
+Verify in ServiceNow: **System Log → All** filtered by Source = `databricks_webhook`.
+
+---
+
+## Dynatrace Integration
+
+See [docs/dynatrace-integration.md](docs/dynatrace-integration.md).
+
+The listener pushes 4 metrics per micro-batch to the Dynatrace MINT API:
+- `santander.streaming.batch_duration_ms`
+- `santander.streaming.input_rows_per_second`
+- `santander.streaming.processed_rows_per_second`
+- `santander.streaming.num_input_rows`
+
+Configure `DT_METRICS_INGEST_URL` and `DT_API_TOKEN` in notebooks 01 and 02
+(or use Databricks Secrets).
+
+---
+
+## Key Tables (Unity Catalog)
+
+| Table | Description |
+|---|---|
+| `santander_stream_metrics` | Per-micro-batch metrics from all streaming queries |
+| `santander_alert_violations` | Detected threshold violations with notification status |
+
+```sql
+-- Latest metrics
+SELECT * FROM catalog_mm4lj8_71eig1.santander_streaming_monitoring.santander_stream_metrics
+ORDER BY recorded_at DESC LIMIT 20;
+
+-- Recent violations
+SELECT * FROM catalog_mm4lj8_71eig1.santander_streaming_monitoring.santander_alert_violations
+ORDER BY detected_at DESC LIMIT 10;
+```

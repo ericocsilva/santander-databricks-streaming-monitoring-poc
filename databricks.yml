@@ -16,7 +16,7 @@ variables:
     default: /Volumes/${var.catalog_name}/${var.schema_name}/checkpoints
   servicenow_webhook_destination_id:
     description: Databricks notification destination ID for the ServiceNow webhook
-    default: 35ef34c7-0e9c-44fa-b45d-ba7d02986339
+    default: f94521f3-802b-4c7f-90f5-7aa08613062a
 
 targets:
   dev:
