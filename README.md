@@ -1,5 +1,31 @@
 # Santander Brazil — Databricks Streaming Monitoring PoC
 
+> ⚠️ **Disclaimer — Proof of Concept Only**
+>
+> This repository is a **demonstration prototype** created for a Santander Brazil
+> evaluation. All code, configurations, architecture patterns, credentials
+> placeholders, and integration designs are provided **for illustrative purposes
+> only** and are **not intended for production use**.
+>
+> Specifically:
+> - **No production-hardening** has been applied (no retry logic, no dead-letter
+>   queues, no SLA guarantees, no HA/DR design).
+> - **Credentials and secrets** visible in code are placeholders; the workspace
+>   versions use real credentials that must be rotated and managed via a secrets
+>   manager before any production deployment.
+> - **Thresholds and field mappings** (ServiceNow urgency, assignment group, alert
+>   windows) are illustrative — they must be reviewed and adjusted to match
+>   Santander's operational requirements.
+> - **ServiceNow and Dynatrace integrations** demonstrate the connection pattern
+>   only; they do not implement deduplication, escalation policies, or ITSM
+>   workflow automation.
+> - **Databricks Asset Bundle targets** (`dev`/`prod`) point to the same workspace
+>   for convenience; a real deployment would use separate workspaces with proper
+>   RBAC and CI/CD gates.
+>
+> Use this as a **starting point and reference architecture**, not as
+> production-ready code.
+
 End-to-end proof of concept demonstrating Structured Streaming observability on Databricks,
 with integration to **ServiceNow** (incident creation via webhook) and **Dynatrace** (MINT API push).
 
